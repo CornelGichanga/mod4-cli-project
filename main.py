@@ -1,9 +1,11 @@
 import argparse
+
 from rich.console import Console
 from rich.table import Table
-from models.user import User
+
 from models.project import Project
 from models.task import Task
+from models.user import User
 from utils.storage import DataStore
 
 console = Console()

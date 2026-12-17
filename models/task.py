@@ -1,5 +1,6 @@
 from utils.validators import check_text
 
+
 class Task:
     _next_id = 1
     STATUS_OPTIONS = ("Pending", "In Progress", "Completed")

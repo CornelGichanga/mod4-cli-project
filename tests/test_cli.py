@@ -1,9 +1,11 @@
 import pytest
+
 from main import main
-from models.user import User
 from models.project import Project
 from models.task import Task
+from models.user import User
 from utils.storage import DataStore
+
 
 @pytest.fixture(autouse=True)
 def clear_counters():

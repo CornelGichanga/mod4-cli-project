@@ -1,5 +1,6 @@
 from models.person import Person
 
+
 class User(Person):
     _next_id = 1
 

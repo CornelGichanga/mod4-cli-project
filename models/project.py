@@ -1,5 +1,6 @@
 from utils.validators import check_text, parse_due_date
 
+
 class Project:
     _next_id = 1
 

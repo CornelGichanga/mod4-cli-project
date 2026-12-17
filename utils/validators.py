@@ -1,5 +1,7 @@
 import re
+
 from dateutil import parser
+
 
 def check_text(val, label="Input"):
     if not val or not str(val).strip():

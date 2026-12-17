@@ -1,4 +1,5 @@
-from utils.validators import check_text, check_email
+from utils.validators import check_email, check_text
+
 
 class Person:
     def __init__(self, name, email):

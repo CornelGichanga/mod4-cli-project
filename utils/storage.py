@@ -1,8 +1,10 @@
 import json
 from pathlib import Path
-from models.user import User
+
 from models.project import Project
 from models.task import Task
+from models.user import User
+
 
 class DataStore:
     def __init__(self, db_file="data/db.json"):

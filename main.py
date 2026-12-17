@@ -1,196 +1,173 @@
 import argparse
-import logging
-import sys
 from rich.console import Console
 from rich.table import Table
 from models.user import User
 from models.project import Project
 from models.task import Task
-from utils.storage import load_data, save_data
+from utils.storage import DataStore
 
-logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 console = Console()
 
+def find_by_name(items, attr, target):
+    target_lower = target.strip().lower()
+    for item in items:
+        if getattr(item, attr).lower() == target_lower:
+            return item
+    return None
 
-def handle_add_user(args):
-    if User.find_by_name(args.name):
-        console.print(f"[red]Error:[/red] User '{args.name}' already exists.")
+def handle_add_user(args, store, users, projects, tasks):
+    if find_by_name(users, "name", args.name):
+        console.print(f"[yellow]User '{args.name}' already exists.[/yellow]")
         return
-    user = User(name=args.name, email=args.email)
-    save_data()
-    console.print(f"[green]Success:[/green] Created {user}")
+    new_user = User(args.name, args.email)
+    users.append(new_user)
+    store.save(users, projects, tasks)
+    console.print(f"[green]Added user:[/green] {new_user}")
 
-
-def handle_list_users(_args):
-    if not User.all_users:
-        console.print("[yellow]No users found.[/yellow]")
+def handle_list_users(users):
+    if not users:
+        console.print("[dim]No users found yet.[/dim]")
         return
-    table = Table(title="Registered Users")
+    table = Table(title="Team Members")
     table.add_column("ID", style="cyan")
-    table.add_column("Name", style="bold")
+    table.add_column("Name")
     table.add_column("Email")
     table.add_column("Projects", justify="right")
-    for u in User.all_users:
+    for u in users:
         table.add_row(str(u.id), u.name, u.email, str(len(u.projects)))
     console.print(table)
 
-
-def handle_add_project(args):
-    user = User.find_by_name(args.user)
-    if not user:
-        console.print(f"[red]Error:[/red] User '{args.user}' not found.")
+def handle_add_project(args, store, users, projects, tasks):
+    owner = find_by_name(users, "name", args.user)
+    if not owner:
+        console.print(f"[red]No user named '{args.user}'. Create the user first.[/red]")
         return
-    if Project.find_by_title(args.title):
-        console.print(f"[red]Error:[/red] Project '{args.title}' already exists.")
-        return
-    project = Project(
-        title=args.title,
-        description=args.description,
-        due_date=args.due_date,
-        owner_id=user.id,
-    )
-    user.add_project(project)
-    save_data()
-    console.print(f"[green]Success:[/green] Added project '{project.title}' to {user.name}.")
+    proj = Project(args.title, args.desc, args.due, owner.id)
+    owner.link_project(proj)
+    projects.append(proj)
+    store.save(users, projects, tasks)
+    console.print(f"[green]Created project for {owner.name}:[/green] {proj}")
 
+def handle_list_projects(args, users, projects):
+    target_list = projects
+    heading = "All Projects"
 
-def handle_list_projects(args):
     if args.user:
-        user = User.find_by_name(args.user)
-        if not user:
-            console.print(f"[red]Error:[/red] User '{args.user}' not found.")
+        owner = find_by_name(users, "name", args.user)
+        if not owner:
+            console.print(f"[red]User '{args.user}' doesn't exist.[/red]")
             return
-        projects = user.projects
-        title = f"Projects for {user.name}"
-    else:
-        projects = Project.all_projects
-        title = "All Projects"
+        target_list = owner.projects
+        heading = f"Projects for {owner.name}"
 
-    if not projects:
-        console.print("[yellow]No projects found.[/yellow]")
+    if not target_list:
+        console.print("[dim]Nothing to show here.[/dim]")
         return
 
-    table = Table(title=title)
+    table = Table(title=heading)
     table.add_column("ID", style="cyan")
-    table.add_column("Title", style="bold")
-    table.add_column("Description")
+    table.add_column("Title")
     table.add_column("Due Date")
     table.add_column("Tasks", justify="right")
-
-    for p in projects:
-        table.add_row(str(p.id), p.title, p.description, p.due_date, str(len(p.tasks)))
+    for p in target_list:
+        table.add_row(str(p.id), p.title, p.due_date, str(len(p.tasks)))
     console.print(table)
 
-
-def handle_add_task(args):
-    project = Project.find_by_title(args.project)
-    if not project:
-        console.print(f"[red]Error:[/red] Project '{args.project}' not found.")
+def handle_add_task(args, store, users, projects, tasks):
+    proj = find_by_name(projects, "title", args.project)
+    if not proj:
+        console.print(f"[red]Couldn't find project '{args.project}'.[/red]")
         return
+    task = Task(args.title, proj.id, assigned_to=args.contributors)
+    proj.link_task(task)
+    tasks.append(task)
+    store.save(users, projects, tasks)
+    console.print(f"[green]Task added:[/green] {task}")
 
-    assignees = []
-    if args.assign:
-        for username in args.assign:
-            if not User.find_by_name(username):
-                console.print(f"[red]Error:[/red] Assignee '{username}' does not exist.")
-                return
-            assignees.append(username)
-
-    task = Task(title=args.title, project_id=project.id, assigned_to=assignees)
-    project.add_task(task)
-    save_data()
-    console.print(f"[green]Success:[/green] Added task '{task.title}' to '{project.title}'.")
-
-
-def handle_list_tasks(args):
-    project = Project.find_by_title(args.project)
-    if not project:
-        console.print(f"[red]Error:[/red] Project '{args.project}' not found.")
-        return
-    if not project.tasks:
-        console.print(f"[yellow]No tasks found for '{project.title}'.[/yellow]")
-        return
-
-    table = Table(title=f"Tasks for {project.title}")
-    table.add_column("ID", style="cyan")
-    table.add_column("Title", style="bold")
-    table.add_column("Status")
-    table.add_column("Contributors")
-
-    for t in project.tasks:
-        status_style = "green" if t.status == "Completed" else "yellow"
-        contributors = ", ".join(t.assigned_to) if t.assigned_to else "None"
-        table.add_row(str(t.id), t.title, f"[{status_style}]{t.status}[/{status_style}]", contributors)
-    console.print(table)
-
-
-def handle_complete_task(args):
-    task = Task.find_by_id(args.id)
+def handle_complete_task(args, store, users, projects, tasks):
+    task = next((t for t in tasks if t.id == args.id), None)
     if not task:
-        console.print(f"[red]Error:[/red] Task ID {args.id} not found.")
+        console.print(f"[red]No task with ID #{args.id}.[/red]")
         return
-    task.mark_complete()
-    save_data()
-    console.print(f"[green]Success:[/green] Marked task [{task.id}] '{task.title}' as Completed.")
+    task.finish()
+    store.save(users, projects, tasks)
+    console.print(f"[green]Marked done:[/green] {task}")
 
+def handle_list_tasks(args, projects):
+    proj = find_by_name(projects, "title", args.project)
+    if not proj:
+        console.print(f"[red]Couldn't find project '{args.project}'.[/red]")
+        return
+    if not proj.tasks:
+        console.print(f"[dim]No tasks under '{proj.title}' yet.[/dim]")
+        return
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Multi-User Project Management CLI Tool")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    table = Table(title=f"Tasks — {proj.title}")
+    table.add_column("ID", style="cyan")
+    table.add_column("Task")
+    table.add_column("Status")
+    table.add_column("Assigned To")
+    for t in proj.tasks:
+        assignees = ", ".join(t.assigned_to) if t.assigned_to else "-"
+        table.add_row(str(t.id), t.title, t.status, assignees)
+    console.print(table)
 
-    # add-user
-    p_add_user = subparsers.add_parser("add-user", help="Create a new user")
-    p_add_user.add_argument("--name", required=True, help="Full name of the user")
-    p_add_user.add_argument("--email", required=True, help="Email address of the user")
-    p_add_user.set_defaults(func=handle_add_user)
+def get_parser():
+    parser = argparse.ArgumentParser(prog="tracker", description="CLI Project & Task Tracker")
+    sub = parser.add_subparsers(dest="cmd", required=True)
 
-    # list-users
-    p_list_users = subparsers.add_parser("list-users", help="List all users")
-    p_list_users.set_defaults(func=handle_list_users)
+    u_add = sub.add_parser("add-user", help="Register a new user")
+    u_add.add_argument("--name", required=True)
+    u_add.add_argument("--email", required=True)
 
-    # add-project
-    p_add_proj = subparsers.add_parser("add-project", help="Create a project for a user")
-    p_add_proj.add_argument("--user", required=True, help="Owner's name")
-    p_add_proj.add_argument("--title", required=True, help="Project title")
-    p_add_proj.add_argument("--description", default="", help="Project description")
-    p_add_proj.add_argument("--due-date", required=True, help="Due date (YYYY-MM-DD)")
-    p_add_proj.set_defaults(func=handle_add_project)
+    sub.add_parser("list-users", help="Show all users")
 
-    # list-projects
-    p_list_proj = subparsers.add_parser("list-projects", help="List all projects or filter by user")
-    p_list_proj.add_argument("--user", help="Filter projects by user name")
-    p_list_proj.set_defaults(func=handle_list_projects)
+    p_add = sub.add_parser("add-project", help="Create a project under a user")
+    p_add.add_argument("--user", required=True)
+    p_add.add_argument("--title", required=True)
+    p_add.add_argument("--desc", default="")
+    p_add.add_argument("--due", required=True)
 
-    # add-task
-    p_add_task = subparsers.add_parser("add-task", help="Add a task to a project")
-    p_add_task.add_argument("--project", required=True, help="Project title")
-    p_add_task.add_argument("--title", required=True, help="Task title")
-    p_add_task.add_argument("--assign", nargs="*", help="Contributor username(s)")
-    p_add_task.set_defaults(func=handle_add_task)
+    p_list = sub.add_parser("list-projects", help="Show projects")
+    p_list.add_argument("--user", help="Filter by owner name")
 
-    # list-tasks
-    p_list_tasks = subparsers.add_parser("list-tasks", help="List tasks for a project")
-    p_list_tasks.add_argument("--project", required=True, help="Project title")
-    p_list_tasks.set_defaults(func=handle_list_tasks)
+    t_add = sub.add_parser("add-task", help="Add a task to a project")
+    t_add.add_argument("--project", required=True)
+    t_add.add_argument("--title", required=True)
+    t_add.add_argument("--contributors", nargs="*", default=[])
 
-    # complete-task
-    p_complete = subparsers.add_parser("complete-task", help="Mark a task as completed")
-    p_complete.add_argument("--id", type=int, required=True, help="Task ID")
-    p_complete.set_defaults(func=handle_complete_task)
+    t_done = sub.add_parser("complete-task", help="Mark a task completed")
+    t_done.add_argument("--id", type=int, required=True)
+
+    t_list = sub.add_parser("list-tasks", help="View tasks in a project")
+    t_list.add_argument("--project", required=True)
 
     return parser
 
+def main(argv=None, db_file="data/db.json"):
+    parser = get_parser()
+    args = parser.parse_args(argv)
+    store = DataStore(db_file)
+    users, projects, tasks = store.load()
 
-def main():
-    load_data()
-    parser = build_parser()
-    args = parser.parse_args()
     try:
-        args.func(args)
+        if args.cmd == "add-user":
+            handle_add_user(args, store, users, projects, tasks)
+        elif args.cmd == "list-users":
+            handle_list_users(users)
+        elif args.cmd == "add-project":
+            handle_add_project(args, store, users, projects, tasks)
+        elif args.cmd == "list-projects":
+            handle_list_projects(args, users, projects)
+        elif args.cmd == "add-task":
+            handle_add_task(args, store, users, projects, tasks)
+        elif args.cmd == "complete-task":
+            handle_complete_task(args, store, users, projects, tasks)
+        elif args.cmd == "list-tasks":
+            handle_list_tasks(args, projects)
     except ValueError as err:
-        console.print(f"[red]Validation Error:[/red] {err}")
-        sys.exit(1)
-
+        console.print(f"[red]Error:[/red] {err}")
 
 if __name__ == "__main__":
     main()
+

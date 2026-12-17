@@ -1,6 +1,6 @@
-class Person:
-    # class representing a person.
+from utils.validators import check_text, check_email
 
+class Person:
     def __init__(self, name, email):
         self.name = name
         self.email = email
@@ -10,20 +10,14 @@ class Person:
         return self._name
 
     @name.setter
-    def name(self, value):
-        if not value or not value.strip():
-            raise ValueError("Name cannot be empty.")
-        self._name = value.strip()
+    def name(self, val):
+        self._name = check_text(val, "Name")
 
     @property
     def email(self):
         return self._email
 
     @email.setter
-    def email(self, value):
-        if "@" not in value or "." not in value:
-            raise ValueError("Invalid email address.")
-        self._email = value.strip().lower()
+    def email(self, val):
+        self._email = check_email(val)
 
-    def __repr__(self):
-        return f"Person(name='{self.name}', email='{self.email}')"

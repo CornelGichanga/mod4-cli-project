@@ -1,24 +1,37 @@
-from unittest.mock import patch
+import pytest
+from main import main
 from models.user import User
 from models.project import Project
-from main import build_parser
+from models.task import Task
+from utils.storage import DataStore
 
+@pytest.fixture(autouse=True)
+def clear_counters():
+    User._next_id = 1
+    Project._next_id = 1
+    Task._next_id = 1
 
-def test_cli_add_user_and_project():
-    User.clear_all()
-    Project.clear_all()
-    parser = build_parser()
+def test_cli_commands(tmp_path, capsys):
+    db_file = str(tmp_path / "test.json")
 
-    with patch("main.save_data"):
-        args_user = parser.parse_args(["add-user", "--name", "Sam", "--email", "sam@dev.io"])
-        args_user.func(args_user)
-        assert User.find_by_name("Sam") is not None
+    main(["add-user", "--name", "Mercy", "--email", "mercy@work.org"], db_file=db_file)
+    main(["add-project", "--user", "Mercy", "--title", "Website Redesign", "--due", "2026-12-25"], db_file=db_file)
+    main(["add-task", "--project", "Website Redesign", "--title", "Fix navbar", "--contributors", "Mercy"], db_file=db_file)
+    main(["complete-task", "--id", "1"], db_file=db_file)
 
-        args_proj = parser.parse_args([
-            "add-project",
-            "--user", "Sam",
-            "--title", "API Service",
-            "--due-date", "2026-11-15"
-        ])
-        args_proj.func(args_proj)
-        assert Project.find_by_title("API Service") is not None
+    output = capsys.readouterr().out
+    assert "Added user" in output
+    assert "Created project for Mercy" in output
+    assert "Marked done" in output
+
+    # verify it actually wrote to disk
+    _, projects, tasks = DataStore(db_file).load()
+    assert len(projects) == 1
+    assert tasks[0].status == "Completed"
+
+def test_unknown_user_warning(tmp_path, capsys):
+    db_file = str(tmp_path / "empty.json")
+    main(["add-project", "--user", "Nobody", "--title", "Test", "--due", "2026-12-25"], db_file=db_file)
+
+    output = capsys.readouterr().out
+    assert "No user named 'Nobody'" in output

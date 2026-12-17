@@ -1,10 +1,23 @@
+import re
 from dateutil import parser
 
+def check_text(val, label="Input"):
+    if not val or not str(val).strip():
+        raise ValueError(f"{label} can't be blank.")
+    return str(val).strip()
 
-def validate_date(date_str: str) -> str:
-    """Parse and standardize a date string into YYYY-MM-DD format."""
+def check_email(email):
+    cleaned = check_text(email, "Email").lower()
+    # basic sanity check for email structure
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", cleaned):
+        raise ValueError(f"'{email}' doesn't look like a valid email.")
+    return cleaned
+
+def parse_due_date(date_text):
+    cleaned = check_text(date_text, "Due date")
     try:
-        parsed_date = parser.parse(date_str)
-        return parsed_date.strftime("%Y-%m-%d")
-    except (ValueError, TypeError) as exc:
-        raise ValueError(f"Invalid date format '{date_str}'. Use YYYY-MM-DD.") from exc
+        dt = parser.parse(cleaned)
+        return dt.strftime("%Y-%m-%d")
+    except (ValueError, TypeError):
+        raise ValueError(f"Couldn't understand date '{date_text}'. Try YYYY-MM-DD.")
+

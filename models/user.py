@@ -2,31 +2,27 @@ from models.person import Person
 
 
 class User(Person):
-    """Represents a system user who owns projects."""
+    next_id = 1
+    users = []
 
-    _id_counter = 1
-    all_users = []
-
-    def __init__(self, name: str, email: str, user_id: int = None):
+    def __init__(self, name, email, user_id=None):
         super().__init__(name, email)
         if user_id is not None:
             self.id = user_id
-            if user_id >= User._id_counter:
-                User._id_counter = user_id + 1
+            if user_id >= User.next_id:
+                User.next_id = user_id + 1
         else:
-            self.id = User._id_counter
-            User._id_counter += 1
+            self.id = User.next_id
+            User.next_id += 1
 
         self.projects = []
-        User.all_users.append(self)
+        User.users.append(self)
 
     def add_project(self, project):
-        """Associate a Project instance with this user."""
         if project not in self.projects:
             self.projects.append(project)
 
-    def to_dict(self) -> dict:
-        """Serialize User object to dictionary."""
+    def to_dict(self):
         return {
             "id": self.id,
             "name": self.name,
@@ -34,18 +30,16 @@ class User(Person):
         }
 
     @classmethod
-    def find_by_name(cls, name: str):
-        """Find a user by case-insensitive name."""
-        for user in cls.all_users:
-            if user.name.lower() == name.lower():
-                return user
+    def find_by_name(cls, name):
+        for u in cls.users:
+            if u.name.lower() == name.lower():
+                return u
         return None
 
     @classmethod
-    def clear_all(cls):
-        """Reset class storage (useful for reloading/testing)."""
-        cls.all_users.clear()
-        cls._id_counter = 1
+    def reset(cls):
+        cls.users = []
+        cls.next_id = 1
 
-    def __str__(self) -> str:
-        return f"[{self.id}] {self.name} ({self.email}) - {len(self.projects)} project(s)"
+    def __str__(self):
+        return f"#{self.id} {self.name} ({self.email}) - {len(self.projects)} project(s)"
